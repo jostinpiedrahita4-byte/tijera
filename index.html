@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tijera · editor de video</title>
+  <meta name="description" content="Editor de video en el navegador: junta y recorta clips, ponlos en vertical, añade textos y descarga el video. Nada se sube a internet.">
+  <meta name="theme-color" content="#0f1014">
+  <!-- Icono: las mismas tijeras del logo, dibujadas en SVG. -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c6f432' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M8.5 7.6 20 17.5M8.5 16.4 20 6.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Barra superior: logo, formato y exportar -->
+  <header class="topbar">
+    <div class="marca">
+      <svg class="logo" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="6" cy="6" r="3"/>
+        <circle cx="6" cy="18" r="3"/>
+        <path d="M8.5 7.6 20 17.5"/>
+        <path d="M8.5 16.4 20 6.5"/>
+      </svg>
+      <h1>Tijera</h1>
+    </div>
+    <div class="formatos segmentado" role="group" aria-label="Formato del video">
+      <button type="button" class="seg-btn" data-formato="9:16" title="Vertical 1080×1920"><span class="forma forma-v"></span>9:16</button>
+      <button type="button" class="seg-btn" data-formato="1:1" title="Cuadrado 1080×1080"><span class="forma forma-c"></span>1:1</button>
+      <button type="button" class="seg-btn" data-formato="16:9" title="Horizontal 1920×1080"><span class="forma forma-h"></span>16:9</button>
+    </div>
+    <button type="button" id="btn-export" class="btn btn-exportar">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+      Exportar
+    </button>
+  </header>
+
+  <!-- Columna izquierda: bandeja "Mis videos" -->
+  <aside id="library" class="panel library vacia" aria-label="Mis videos">
+    <div class="panel-cabecera">
+      <h2>Mis videos</h2>
+      <button type="button" class="btn btn-pequeno" data-importar>+ Importar</button>
+    </div>
+    <div class="dropzone">
+      <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2.5v9L17 14"/><path d="M10 9v6M7 12h6"/></svg>
+      <p class="dropzone-titulo">Arrastra tus videos aquí</p>
+      <p>o</p>
+      <button type="button" class="btn" data-importar>Elegir videos</button>
+      <p class="nota">Se quedan en tu ordenador: no se sube nada a internet.</p>
+    </div>
+    <ul id="media-list" class="media-list"></ul>
+    <div class="soltar-aviso" aria-hidden="true">Suelta para importar</div>
+    <input id="file-input" type="file" accept="video/*" multiple hidden>
+  </aside>
+
+  <!-- Centro: vista previa -->
+  <section class="preview-panel" aria-label="Vista previa">
+    <div id="stage" class="stage">
+      <canvas id="preview" width="1080" height="1920" aria-label="Vista previa del video"></canvas>
+      <div id="preview-vacia" class="preview-vacia">Añade videos a la línea de tiempo para verlos aquí</div>
+    </div>
+    <div class="controles">
+      <button type="button" id="btn-inicio" class="btn-icono" title="Ir al principio" aria-label="Ir al principio">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+      </button>
+      <button type="button" id="btn-play" class="btn-play" title="Reproducir (Espacio)" aria-label="Reproducir">
+        <svg class="icono-play" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15L20 12z"/></svg>
+        <svg class="icono-pausa" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>
+      </button>
+      <button type="button" id="btn-final" class="btn-icono" title="Ir al final" aria-label="Ir al final">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+      </button>
+      <div class="tiempo"><span id="tiempo-actual">0:00.0</span> <span class="separador">/</span> <span id="tiempo-total">0:00.0</span></div>
+    </div>
+  </section>
+
+  <!-- Columna derecha: propiedades de lo seleccionado -->
+  <aside id="props" class="panel props" aria-label="Propiedades"></aside>
+
+  <!-- Abajo: línea de tiempo -->
+  <section class="timeline" aria-label="Línea de tiempo">
+    <div class="tl-toolbar">
+      <button type="button" id="btn-split" class="btn btn-pequeno" title="Dividir en el cabezal (S)">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.6 20 17.5M8.5 16.4 20 6.5"/></svg>
+        Dividir
+      </button>
+      <button type="button" id="btn-delete" class="btn btn-pequeno" title="Borrar lo seleccionado (Supr)">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+        Borrar
+      </button>
+      <button type="button" id="btn-add-text" class="btn btn-pequeno" title="Añadir texto en el cabezal">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>
+        Texto
+      </button>
+      <span class="espaciador"></span>
+      <div class="zoom" role="group" aria-label="Zoom de la línea de tiempo">
+        <button type="button" id="btn-zoom-out" class="btn-icono" title="Alejar" aria-label="Alejar">−</button>
+        <button type="button" id="btn-zoom-fit" class="btn btn-pequeno" title="Ver todo el proyecto">Ajustar</button>
+        <button type="button" id="btn-zoom-in" class="btn-icono" title="Acercar" aria-label="Acercar">+</button>
+      </div>
+    </div>
+    <div class="tl-cuerpo">
+      <div class="tl-etiquetas" aria-hidden="true">
+        <div class="tl-etiqueta-regla"></div>
+        <div class="tl-etiqueta-pista">Video</div>
+        <div id="label-text" class="tl-etiqueta-pista">Texto</div>
+      </div>
+      <div id="tl-scroll" class="tl-scroll">
+        <div id="tl-content" class="tl-content">
+          <div id="tl-ruler" class="tl-ruler"></div>
+          <div id="track-video" class="tl-track tl-track-video vacia" data-vacia="Haz doble clic en un video de la bandeja o arrástralo aquí"></div>
+          <div id="track-text" class="tl-track tl-track-text"></div>
+          <div id="tl-marker" class="tl-marker" hidden></div>
+          <div id="tl-playhead" class="tl-playhead"><span class="tl-playhead-grip"></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Ventana de exportación -->
+  <div id="export-modal" class="modal-fondo" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="export-titulo" tabindex="-1">
+      <div id="export-grabando">
+        <h2 id="export-titulo">Exportando tu video…</h2>
+        <div id="export-progreso" class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="export-barra" class="progreso-barra"></div>
+        </div>
+        <p class="progreso-texto"><span id="export-porcentaje">0 %</span></p>
+        <p id="export-aviso" class="aviso">Se exporta en tiempo real: tarda lo mismo que dura el video. No cambies de pestaña ni minimices la ventana hasta que termine.</p>
+        <div class="modal-acciones">
+          <button type="button" id="export-cancel" class="btn">Cancelar</button>
+        </div>
+      </div>
+      <div id="export-listo" hidden>
+        <h2>¡Video listo!</h2>
+        <p class="archivo"><strong id="export-nombre"></strong><br><span id="export-tamano" class="nota"></span></p>
+        <div class="modal-acciones">
+          <button type="button" id="export-close" class="btn">Cerrar</button>
+          <a id="export-descargar" class="btn btn-exportar" href="#" download>Descargar</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <!-- type="module" carga app.js después del HTML y permite usar import/export. -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
